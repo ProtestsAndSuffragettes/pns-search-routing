@@ -39,6 +39,7 @@ final class SearchRouting {
 			|| wp_doing_ajax()
 			|| wp_is_json_request()
 			|| ( defined( 'REST_REQUEST' ) && REST_REQUEST )
+			|| ! $query->is_main_query()
 			|| ! $query->is_search()
 		) {
 			return;
