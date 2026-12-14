@@ -5,6 +5,10 @@ Site-owned WordPress search routing for Protests and Suffragettes.
 ## Behaviour
 
 - Keeps native WordPress search focused on published editorial posts and pages.
+- Hides the `contact-success` page, and any content marked `noindex` in Jetpack,
+  from search results.
+- Changes only the main search on public pages. Admin, AJAX and REST requests,
+  and searches run by other plugins or blocks, are left alone.
 - Redirects legacy Core Search form submissions from `/?s=term` to WordPress's
   canonical pretty route, currently `/search/term/`.
 - Repairs the accidental `/search/?s=term` landing-page collision with the same

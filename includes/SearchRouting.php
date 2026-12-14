@@ -34,11 +34,89 @@ final class SearchRouting {
 	 * @return void
 	 */
 	public static function apply_editorial_post_types( WP_Query $query ): void {
-		if ( is_admin() || ! $query->is_main_query() || ! $query->is_search() ) {
+		if (
+			is_admin()
+			|| wp_doing_ajax()
+			|| wp_is_json_request()
+			|| ( defined( 'REST_REQUEST' ) && REST_REQUEST )
+			|| ! $query->is_main_query()
+			|| ! $query->is_search()
+		) {
 			return;
 		}
 
 		$query->set( 'post_type', self::get_editorial_post_types() );
+		$query->set( 'post_status', array( 'publish' ) );
+		$existing_excluded = $query->get( 'post__not_in' );
+		$existing_excluded = is_array( $existing_excluded )
+			? array_filter( array_map( 'absint', $existing_excluded ) )
+			: array();
+
+		$query->set(
+			'post__not_in',
+			array_values(
+				array_unique(
+					array_merge(
+						$existing_excluded,
+						self::get_hardcoded_excluded_post_ids()
+					)
+				)
+			)
+		);
+
+		/*
+		 * Exclude any content which has been marked as noindex by Jetpack's SEO module.
+		 * This is a compatibility bridge for any editorial content which opted into
+		 * search but was later marked as noindex by the site administrator.
+		 */
+		$noindex_clause = array(
+			'relation' => 'OR',
+			array(
+				'key'     => 'jetpack_seo_noindex',
+				'compare' => 'NOT EXISTS',
+			),
+			array(
+				'key'     => 'jetpack_seo_noindex',
+				'value'   => '1',
+				'compare' => '!=',
+			),
+		);
+
+		$existing_meta_query = $query->get( 'meta_query' );
+
+		if ( is_array( $existing_meta_query ) && ! empty( $existing_meta_query ) ) {
+			$meta_query = array(
+				'relation' => 'AND',
+				$existing_meta_query,
+				$noindex_clause,
+			);
+		} else {
+			$meta_query = $noindex_clause;
+		}
+
+		$query->set( 'meta_query', $meta_query );
+	}
+
+	/**
+	 * Return known utility pages which must never appear in public search.
+	 *
+	 * Resolve by slug so the policy remains portable across environments with
+	 * different database IDs.
+	 *
+	 * @return int[]
+	 */
+	private static function get_hardcoded_excluded_post_ids(): array {
+		$excluded_ids = get_posts(
+			array(
+				'name'           => 'contact-success',
+				'post_type'      => 'page',
+				'post_status'    => 'any',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+			)
+		);
+
+		return array_map( 'absint', $excluded_ids );
 	}
 
 	/**
